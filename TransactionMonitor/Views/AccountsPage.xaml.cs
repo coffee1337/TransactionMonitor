@@ -15,9 +15,13 @@ namespace TransactionMonitor.Views
         private readonly DatabaseService _db = new DatabaseService();
         private List<AccountViewModel> _all = new();
 
+        /// <summary>Разметка полностью разобрана (защита от событий внутри InitializeComponent).</summary>
+        private bool _uiReady;
+
         public AccountsPage()
         {
             this.InitializeComponent();
+            _uiReady = true;
             LoadData();
         }
 
@@ -32,13 +36,13 @@ namespace TransactionMonitor.Views
             FrozenText.Text = _all.Count(a => a.Status == "Frozen").ToString();
             TotalBalanceText.Text = accounts.Sum(a => a.Balance).ToString("N2") + " RUB";
             CountText.Text = $"Всего: {_all.Count}";
-            AddAccountButton.Visibility = SessionService.CanCreate
+            AddAccountButton.Visibility = SessionService.CanManageDictionaries
                 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void ApplyFilters()
         {
-            if (_all == null || _all.Count == 0) return;
+            if (!_uiReady || _all == null || _all.Count == 0) return;
             var query = SearchBox.Text?.ToLower() ?? "";
             var status = (StatusFilter.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все статусы";
             var type = (TypeFilter.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все типы";
@@ -72,7 +76,11 @@ namespace TransactionMonitor.Views
             {
                 PlaceholderText = "Выберите клиента",
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                ItemsSource = clients.Select(c => new { c.ClientID, Display = $"{c.FullName} (#{c.ClientID})" }).ToList(),
+                ItemsSource = clients.Select(c => new ClientOption
+                {
+                    ClientID = c.ClientID,
+                    Display = $"{c.FullName} (#{c.ClientID})"
+                }).ToList(),
                 DisplayMemberPath = "Display"
             };
 
@@ -107,17 +115,53 @@ namespace TransactionMonitor.Views
             var result = await dialog.ShowAsync();
             if (result == ContentDialogResult.Primary)
             {
-                dynamic selected = clientCombo.SelectedItem;
-                if (selected == null || string.IsNullOrEmpty(numberBox.Text.Trim()))
+                if (clientCombo.SelectedItem is not ClientOption selected ||
+                    string.IsNullOrEmpty(numberBox.Text.Trim()))
                 {
                     _dialogOpen = false;
                     return;
                 }
-                int clientId = selected.ClientID;
-                _db.CreateAccount(clientId, numberBox.Text.Trim(), (decimal)balanceBox.Value, typeCombo.SelectedItem?.ToString() ?? "Debit");
-                LoadData();
+
+                // Защита от пустого NumberBox (double.NaN)
+                if (double.IsNaN(balanceBox.Value) || balanceBox.Value < 0)
+                {
+                    _dialogOpen = false;
+                    await ShowErrorAsync("Проверьте данные",
+                        "Начальный баланс должен быть неотрицательным числом.");
+                    return;
+                }
+
+                try
+                {
+                    _db.CreateAccount(selected.ClientID, numberBox.Text.Trim(),
+                        (decimal)balanceBox.Value,
+                        typeCombo.SelectedItem?.ToString() ?? "Debit");
+                    LoadData();
+                }
+                catch (Microsoft.Data.SqlClient.SqlException ex)
+                {
+                    await ShowErrorAsync("Не удалось создать счёт", ex.Message);
+                }
             }
             _dialogOpen = false;
+        }
+
+        private sealed class ClientOption
+        {
+            public int ClientID { get; set; }
+            public string Display { get; set; } = "";
+        }
+
+        private async System.Threading.Tasks.Task ShowErrorAsync(string title, string message)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "Закрыть",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
         }
 
         private async void AccountsList_ItemClick(object sender, ItemClickEventArgs e)

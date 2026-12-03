@@ -361,3 +361,20 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# --- Курсовой проект: артефакты сборки документации ---
+Docs/scripts/preview/
+Docs/scripts/preview_pptx*/
+Docs/scripts/preview_speech/
+Docs/scripts/tmp_img/
+Docs/scripts/grid/
+Docs/scripts/__pycache__/
+Docs/scripts/_*.pdf
+Docs/scripts/_*.docx
+Docs/scripts/_*.png
+Docs/scripts/_dump.txt
+
+# Резервные копии базы данных
+Database/*.bak
+
+# Курсовая работа (документы не публикуются)
+Docs/

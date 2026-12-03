@@ -1,9 +1,12 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using System.Collections.Generic;
-using System.Linq;
 using TransactionMonitor.Models;
 using TransactionMonitor.Services;
 
@@ -11,22 +14,98 @@ namespace TransactionMonitor.Views
 {
     public sealed partial class MainShellPage : Page
     {
-        private readonly DatabaseService _db = new DatabaseService();
+        private readonly DatabaseService _db = new();
         private List<AlertItem> _alerts = new();
+
+        /// <summary>Идентификаторы оценок, уведомления по которым скрыты пользователем.</summary>
+        private readonly HashSet<int> _dismissedAlerts = new();
 
         public MainShellPage()
         {
             this.InitializeComponent();
             SetupUser();
+            SetupNavigation();
             ContentFrame.Navigate(typeof(DashboardPage));
             NavView.SelectedItem = NavView.MenuItems[0];
             LoadAlerts();
+            LoadModelVersion();
+            InitializeMachineLearning();
+
+            // Мгновенное обновление индикатора модели при её смене в реестре
+            MlRiskService.Instance.ActiveVersionChanged += OnActiveVersionChanged;
+            this.Unloaded += (_, _) =>
+                MlRiskService.Instance.ActiveVersionChanged -= OnActiveVersionChanged;
+        }
+
+        private void OnActiveVersionChanged(object? sender, string version)
+        {
+            DispatcherQueue.TryEnqueue(() => ModelVersionText.Text = $"ML: {version}");
+        }
+
+        /// <summary>Фрейм контента (используется автосъёмкой экранов).</summary>
+        public Frame ContentFramePublic => ContentFrame;
+
+        /// <summary>Программный переход к разделу по тегу меню.</summary>
+        public bool NavigateToTag(string tag)
+        {
+            foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
+            {
+                if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    NavView.SelectedItem = item;
+                    NavigateByTag(tag);
+                    return true;
+                }
+            }
+
+            if (string.Equals(tag, "admin", StringComparison.OrdinalIgnoreCase) &&
+                SessionService.CanAdminister)
+            {
+                NavigateByTag(tag);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// При старте приложения гарантируем готовность ML-модуля:
+        /// если файлов моделей нет, они обучаются и сохраняются автоматически.
+        /// </summary>
+        private async void InitializeMachineLearning()
+        {
+            try
+            {
+                ModelVersionText.Text = "ML: загрузка...";
+                await MlRiskService.Instance.EnsureInitializedAsync();
+                LoadModelVersion();
+            }
+            catch (Exception ex)
+            {
+                ModelVersionText.Text = "ML: недоступен";
+                TryLogStartupError(ex);
+            }
+        }
+
+        private static void TryLogStartupError(Exception exception)
+        {
+            try
+            {
+                var path = System.IO.Path.Combine(AppContext.BaseDirectory, "ml-init.log");
+                System.IO.File.AppendAllText(path,
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {exception}{Environment.NewLine}");
+            }
+            catch
+            {
+                // диагностический файл не критичен
+            }
         }
 
         private void SetupUser()
         {
             var user = SessionService.CurrentUser;
-            if (user == null) return;
+            if (user == null)
+                return;
 
             UserNameText.Text = user.FullName;
             RoleText.Text = user.RoleDisplayName;
@@ -48,132 +127,334 @@ namespace TransactionMonitor.Views
             };
         }
 
+        private void SetupNavigation()
+        {
+            AdminNavItem.Visibility = SessionService.CanAdminister
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private void LoadModelVersion()
+        {
+            try
+            {
+                var version = MlRiskService.Instance.ActiveVersion;
+                ModelVersionText.Text = $"ML: {version}";
+            }
+            catch
+            {
+                ModelVersionText.Text = "ML: —";
+            }
+        }
+
+        // =====================================================================
+        // ПАНЕЛЬ УВЕДОМЛЕНИЙ
+        // =====================================================================
+
         private void LoadAlerts()
         {
-            _alerts = _db.GetAlerts();
+            try
+            {
+                _alerts = _db.GetAlerts();
+            }
+            catch (SqlException ex)
+            {
+                ShowError("Не удалось загрузить уведомления", ex.Message);
+                return;
+            }
+
+            // После перезагрузки показываем всё заново, кроме явно скрытых
+            RenderAlerts();
+        }
+
+        /// <summary>
+        /// Перестраивает панель уведомлений. Каждую плашку можно закрыть,
+        /// есть кнопки «Скрыть всё» и «Показать все», поэтому панель
+        /// полностью убирается с экрана.
+        /// </summary>
+        private void RenderAlerts()
+        {
+            var visible = _alerts.Where(a => !_dismissedAlerts.Contains(a.ScoreID)).ToList();
 
             AlertsPanel.Children.Clear();
-            AlertsPanel.Visibility = _alerts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            if (_alerts.Count > 0)
+            AlertBadge.Value = visible.Count;
+            AlertBadge.Visibility = visible.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AlertIcon.Foreground = new SolidColorBrush(visible.Count > 0
+                ? ColorHelper.FromArgb(255, 244, 67, 54)
+                : ColorHelper.FromArgb(255, 180, 180, 180));
+
+            if (visible.Count == 0)
             {
-                AlertBadge.Value = _alerts.Count;
-                AlertBadge.Visibility = Visibility.Visible;
-                AlertIcon.Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 244, 67, 54));
-            }
-            else
-            {
-                AlertBadge.Visibility = Visibility.Collapsed;
+                AlertsPanel.Visibility = Visibility.Collapsed;
+                return;
             }
 
-            int shown = 0;
-            foreach (var alert in _alerts.Take(3))
+            AlertsPanel.Visibility = Visibility.Visible;
+
+            // Заголовок панели с кнопкой «Скрыть всё»
+            var header = new Grid { Margin = new Thickness(4, 0, 4, 2) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var headerText = new TextBlock
+            {
+                Text = $"Непроверенные операции: {visible.Count}",
+                FontSize = 13,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(headerText, 0);
+
+            var hideAllButton = new Button
+            {
+                Content = "Скрыть всё",
+                FontSize = 12,
+                Padding = new Thickness(10, 2, 10, 2)
+            };
+            hideAllButton.Click += (_, _) =>
+            {
+                foreach (var alert in visible)
+                    _dismissedAlerts.Add(alert.ScoreID);
+                RenderAlerts();
+            };
+            Grid.SetColumn(hideAllButton, 1);
+
+            header.Children.Add(headerText);
+            header.Children.Add(hideAllButton);
+            AlertsPanel.Children.Add(header);
+
+            foreach (var alert in visible.Take(3))
             {
                 var bar = new InfoBar
                 {
                     IsOpen = true,
                     IsClosable = true,
-                    Severity = alert.RiskLevel == "Critical" ? InfoBarSeverity.Error : InfoBarSeverity.Warning,
+                    Severity = alert.RiskLevel == "Critical"
+                        ? InfoBarSeverity.Error
+                        : InfoBarSeverity.Warning,
                     Title = $"Транзакция #{alert.TransactionID} — {alert.RiskLevel}",
-                    Message = $"{alert.ClientName} | {alert.Amount:N0} RUB | Риск: {(alert.RiskScore * 100):F0}% | {alert.ScoredAt:dd.MM.yyyy HH:mm}"
+                    Message = $"{alert.SenderClientName} | {alert.Amount:N0} ₽ | " +
+                              $"риск {(alert.RiskScore * 100):F0}% | {alert.ScoredAt:dd.MM.yyyy HH:mm}"
                 };
 
-                var reviewBtn = new Button
+                if (SessionService.CanReviewRisks)
                 {
-                    Content = "Проверено",
-                    Tag = alert.ScoreID,
-                    Margin = new Thickness(0, 4, 0, 0)
+                    var reviewButton = new Button
+                    {
+                        Content = "Проверить",
+                        Tag = alert,
+                        Margin = new Thickness(0, 4, 0, 0)
+                    };
+                    reviewButton.Click += ReviewAlert_Click;
+                    bar.ActionButton = reviewButton;
+                }
+
+                // Закрытие плашки убирает её из панели окончательно
+                var capturedAlert = alert;
+                bar.Closed += (_, _) =>
+                {
+                    _dismissedAlerts.Add(capturedAlert.ScoreID);
+                    DispatcherQueue.TryEnqueue(RenderAlerts);
                 };
-                reviewBtn.Click += ReviewAlert_Click;
-
-                if (SessionService.CanCreate)
-                    bar.ActionButton = reviewBtn;
-
-                bar.Closed += (s, e) => { };
 
                 AlertsPanel.Children.Add(bar);
-                shown++;
             }
 
-            if (_alerts.Count > 3)
+            if (visible.Count > 3)
             {
-                var moreText = new TextBlock
+                var showAllLink = new HyperlinkButton
                 {
-                    Text = $"... и ещё {_alerts.Count - 3} непроверенных",
-                    Foreground = (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Content = $"Показать все ({visible.Count})",
                     FontSize = 12,
-                    Margin = new Thickness(12, 4, 0, 4)
+                    Padding = new Thickness(8, 2, 8, 2),
+                    HorizontalAlignment = HorizontalAlignment.Left
                 };
-                AlertsPanel.Children.Add(moreText);
+                showAllLink.Click += (_, _) =>
+                {
+                    if (ContentFrame.CurrentSourcePageType != typeof(RiskScoresPage))
+                        Navigate(typeof(RiskScoresPage), "Оценки риска");
+                };
+                AlertsPanel.Children.Add(showAllLink);
             }
         }
 
-        private void ReviewAlert_Click(object sender, RoutedEventArgs e)
+        private async void ReviewAlert_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.Tag is int scoreId)
+            if (sender is not Button { Tag: AlertItem alert })
+                return;
+
+            await ShowReviewDialogAsync(alert.ScoreID, alert.TransactionID);
+            LoadAlerts();
+        }
+
+        private async Task ShowReviewDialogAsync(int scoreId, int transactionId)
+        {
+            var fraudRadio = new RadioButton { Content = "Мошенничество подтверждено", GroupName = "verdict" };
+            var legitRadio = new RadioButton { Content = "Ложное срабатывание", GroupName = "verdict", IsChecked = true };
+            var commentBox = new TextBox
             {
-                _db.MarkAsReviewed(scoreId, "Проверено аналитиком");
-                LoadAlerts();
+                PlaceholderText = "Комментарий аналитика",
+                AcceptsReturn = true,
+                Height = 90,
+                TextWrapping = TextWrapping.Wrap
+            };
+
+            var panel = new StackPanel { Spacing = 12, MinWidth = 380 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"Транзакция #{transactionId}",
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            panel.Children.Add(fraudRadio);
+            panel.Children.Add(legitRadio);
+            panel.Children.Add(commentBox);
+
+            var dialog = new ContentDialog
+            {
+                Title = "Проверка оценки риска",
+                Content = panel,
+                PrimaryButtonText = "Сохранить вердикт",
+                CloseButtonText = "Отмена",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.XamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            if (result != ContentDialogResult.Primary)
+                return;
+
+            var userId = SessionService.CurrentUser?.UserID;
+            if (userId is null)
+            {
+                await ShowErrorAsync("Сессия завершена",
+                    "Не удалось определить пользователя. Войдите в систему заново.");
+                return;
+            }
+
+            try
+            {
+                var isFraud = fraudRadio.IsChecked == true;
+                _db.ReviewRiskScore(scoreId, userId.Value, isFraud,
+                    string.IsNullOrWhiteSpace(commentBox.Text) ? null : commentBox.Text.Trim());
+
+                await ShowInfoAsync("Вердикт сохранён",
+                    isFraud ? "Операция отмечена как мошенническая." : "Операция отмечена как ложное срабатывание.");
+            }
+            catch (SqlException ex)
+            {
+                await ShowErrorAsync("Не удалось сохранить вердикт", ex.Message);
             }
         }
+
+        // =====================================================================
+        // НАВИГАЦИЯ
+        // =====================================================================
 
         private void NavView_SelectionChanged(NavigationView sender,
             NavigationViewSelectionChangedEventArgs args)
         {
-            if (args.SelectedItem is not NavigationViewItem item) return;
+            if (args.SelectedItem is not NavigationViewItem item)
+                return;
 
-            switch (item.Tag?.ToString())
+            NavigateByTag(item.Tag?.ToString());
+        }
+
+        private void NavigateByTag(string? tag)
+        {
+            switch (tag)
             {
                 case "dashboard":
-                    ContentFrame.Navigate(typeof(DashboardPage));
-                    PageTitle.Text = "Дашборд";
+                    Navigate(typeof(DashboardPage), "Дашборд");
                     break;
                 case "clients":
-                    ContentFrame.Navigate(typeof(ClientsPage));
-                    PageTitle.Text = "Клиенты";
+                    Navigate(typeof(ClientsPage), "Клиенты");
                     break;
                 case "accounts":
-                    ContentFrame.Navigate(typeof(AccountsPage));
-                    PageTitle.Text = "Счета";
+                    Navigate(typeof(AccountsPage), "Счета");
                     break;
                 case "transactions":
-                    ContentFrame.Navigate(typeof(TransactionsPage));
-                    PageTitle.Text = "Транзакции";
+                    Navigate(typeof(TransactionsPage), "Транзакции");
                     break;
                 case "counterparties":
-                    ContentFrame.Navigate(typeof(CounterpartiesPage));
-                    PageTitle.Text = "Контрагенты";
+                    Navigate(typeof(CounterpartiesPage), "Контрагенты");
                     break;
                 case "risks":
-                    ContentFrame.Navigate(typeof(RiskScoresPage));
-                    PageTitle.Text = "Оценки риска";
+                    Navigate(typeof(RiskScoresPage), "Оценки риска");
                     break;
                 case "labels":
-                    ContentFrame.Navigate(typeof(RiskLabelsPage));
-                    PageTitle.Text = "Метки риска";
+                    Navigate(typeof(RiskLabelsPage), "Метки риска");
                     break;
                 case "calculator":
-                    ContentFrame.Navigate(typeof(RiskCalculatorPage));
-                    PageTitle.Text = "ML-калькулятор";
+                    Navigate(typeof(RiskCalculatorPage), "ML-калькулятор и модели");
                     break;
                 case "charts":
-                    ContentFrame.Navigate(typeof(ChartsPage));
-                    PageTitle.Text = "Графики";
+                    Navigate(typeof(ChartsPage), "Графики");
                     break;
                 case "reports":
-                    ContentFrame.Navigate(typeof(ReportsPage));
-                    PageTitle.Text = "Отчёты";
+                    Navigate(typeof(ReportsPage), "Отчёты");
+                    break;
+                case "admin":
+                    if (SessionService.CanAdminister)
+                        Navigate(typeof(AdminPage), "Администрирование");
                     break;
                 case "alerts":
+                    Navigate(typeof(RiskScoresPage), "Оценки риска");
                     LoadAlerts();
-                    ContentFrame.Navigate(typeof(RiskScoresPage));
-                    PageTitle.Text = "Оценки риска";
                     break;
                 case "logout":
                     SessionService.Logout();
                     Frame.Navigate(typeof(LoginPage));
                     break;
             }
+        }
+
+        private void Navigate(Type pageType, string title)
+        {
+            ContentFrame.Navigate(pageType);
+            PageTitle.Text = title;
+        }
+
+        // =====================================================================
+        // ДИАЛОГИ
+        // =====================================================================
+
+        private async Task ShowInfoAsync(string title, string message)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = message,
+                CloseButtonText = "OK",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+
+        private async Task ShowErrorAsync(string title, string message)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = message,
+                CloseButtonText = "Закрыть",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+
+        private void ShowError(string title, string message)
+        {
+            AlertsPanel.Children.Clear();
+            AlertsPanel.Visibility = Visibility.Visible;
+            AlertsPanel.Children.Add(new InfoBar
+            {
+                IsOpen = true,
+                IsClosable = true,
+                Severity = InfoBarSeverity.Error,
+                Title = title,
+                Message = message
+            });
         }
     }
 }

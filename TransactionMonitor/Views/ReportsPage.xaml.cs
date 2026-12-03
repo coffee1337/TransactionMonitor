@@ -1,35 +1,60 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using TransactionMonitor.Services;
 
 namespace TransactionMonitor.Views
 {
     public sealed partial class ReportsPage : Page
     {
-        private readonly DatabaseService _db = new DatabaseService();
+        private readonly DatabaseService _db = new();
 
         public ReportsPage()
         {
             this.InitializeComponent();
-            this.Loaded += (s, e) => BuildSummaries();
+            this.Loaded += (_, _) =>
+            {
+                ApplyPermissions();
+                BuildSummaries();
+            };
+        }
+
+        private void ApplyPermissions()
+        {
+            // Экспорт доступен только администратору и аналитику
+            var visibility = SessionService.CanExport ? Visibility.Visible : Visibility.Collapsed;
+            ExportRiskButton.Visibility = visibility;
+            ExportTypesButton.Visibility = visibility;
+            ExportClientsButton.Visibility = visibility;
+            ExportAccountsButton.Visibility = visibility;
         }
 
         private void BuildSummaries()
         {
-            BuildRiskSummary();
-            BuildTypeSummary();
-            BuildClientsSummary();
+            try
+            {
+                BuildRiskSummary();
+                BuildTypeSummary();
+                BuildClientsSummary();
+            }
+            catch (SqlException ex)
+            {
+                _ = ShowErrorAsync("Не удалось построить отчёты", ex.Message);
+            }
         }
 
         private void BuildRiskSummary()
         {
+            RiskSummaryPanel.Children.Clear();
+
             var data = _db.GetRiskDistribution();
-            int total = data.Values.Sum();
+            var total = data.Values.Sum();
             if (total == 0) total = 1;
 
             var colors = new Dictionary<string, Windows.UI.Color>
@@ -48,18 +73,21 @@ namespace TransactionMonitor.Views
 
             foreach (var kv in data)
             {
-                double pct = (double)kv.Value / total;
-                var color = colors.ContainsKey(kv.Key) ? colors[kv.Key] : ColorHelper.FromArgb(255, 128, 128, 128);
-                var label = labels.ContainsKey(kv.Key) ? labels[kv.Key] : kv.Key;
-                RiskSummaryPanel.Children.Add(MakeSummaryRow(label, kv.Value.ToString(), $"{(pct * 100):F1}%", color));
+                var pct = (double)kv.Value / total;
+                var color = colors.TryGetValue(kv.Key, out var c)
+                    ? c : ColorHelper.FromArgb(255, 128, 128, 128);
+                var label = labels.TryGetValue(kv.Key, out var l) ? l : kv.Key;
+                RiskSummaryPanel.Children.Add(
+                    MakeSummaryRow(label, kv.Value.ToString(), $"{(pct * 100):F1}%", color));
             }
         }
 
         private void BuildTypeSummary()
         {
-            var data = _db.GetTransactionsByType();
+            TypeSummaryPanel.Children.Clear();
 
-            var colors = new Windows.UI.Color[]
+            var data = _db.GetTransactionsByType();
+            var colors = new[]
             {
                 ColorHelper.FromArgb(255, 66, 165, 245),
                 ColorHelper.FromArgb(255, 171, 71, 188),
@@ -68,35 +96,41 @@ namespace TransactionMonitor.Views
                 ColorHelper.FromArgb(255, 239, 83, 80)
             };
 
-            for (int i = 0; i < data.Count; i++)
+            for (var i = 0; i < data.Count; i++)
             {
                 var d = data[i];
-                TypeSummaryPanel.Children.Add(
-                    MakeSummaryRow(d.Type, $"{d.Count} тр.", d.Sum.ToString("N0") + " ₽", colors[i % colors.Length]));
+                TypeSummaryPanel.Children.Add(MakeSummaryRow(
+                    d.Type, $"{d.Count} оп.", $"{d.Sum:N0} ₽", colors[i % colors.Length]));
             }
         }
 
         private void BuildClientsSummary()
         {
-            var data = _db.GetTopClients();
-            var medals = new string[] { "🥇", "🥈", "🥉", "4.", "5." };
+            ClientsSummaryPanel.Children.Clear();
 
-            for (int i = 0; i < data.Count; i++)
+            var data = _db.GetTopClients();
+            var medals = new[] { "1.", "2.", "3.", "4.", "5." };
+            var color = ColorHelper.FromArgb(255, 66, 165, 245);
+
+            for (var i = 0; i < data.Count && i < medals.Length; i++)
             {
                 var d = data[i];
-                ClientsSummaryPanel.Children.Add(
-                    MakeSummaryRow($"{medals[i]} {d.Name}", $"{d.TxCount} тр.", $"скоринг: {(d.Score * 100):F0}%",
-                        ColorHelper.FromArgb(255, 66, 165, 245)));
+                ClientsSummaryPanel.Children.Add(MakeSummaryRow(
+                    $"{medals[i]} {d.Name}",
+                    $"{d.TxCount} оп.",
+                    $"риск {(d.Score * 100):F0}%, фрод {d.FraudCount}",
+                    color));
             }
         }
 
-        private Grid MakeSummaryRow(string label, string value, string extra, Windows.UI.Color color)
+        private static Grid MakeSummaryRow(string label, string value, string extra,
+                                           Windows.UI.Color color)
         {
-            var grid = new Grid { Padding = new Thickness(12, 8, 12, 8) };
+            var grid = new Grid { Padding = new Thickness(12, 8, 12, 8), ColumnSpacing = 8 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
 
             var dot = new Border
             {
@@ -112,7 +146,6 @@ namespace TransactionMonitor.Views
             {
                 Text = label,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(12, 0, 0, 0),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
             };
             Grid.SetColumn(labelText, 1);
@@ -139,53 +172,111 @@ namespace TransactionMonitor.Views
             grid.Children.Add(labelText);
             grid.Children.Add(valueText);
             grid.Children.Add(extraText);
-
             return grid;
         }
 
+        // =====================================================================
+        // ЭКСПОРТ
+        // =====================================================================
+
         private async void ExportRisk_Click(object sender, RoutedEventArgs e)
         {
+            if (!SessionService.CanExport) return;
+
             var data = _db.GetRiskDistribution();
             var headers = new List<string> { "Уровень риска", "Количество" };
             var rows = data.Select(kv => new List<string> { kv.Key, kv.Value.ToString() }).ToList();
-            await DoExport(headers, rows, "risk-distribution");
+            await DoExportAsync(headers, rows, "risk-distribution", "Распределение уровней риска");
         }
 
         private async void ExportTypes_Click(object sender, RoutedEventArgs e)
         {
+            if (!SessionService.CanExport) return;
+
             var data = _db.GetTransactionsByType();
-            var headers = new List<string> { "Тип", "Количество", "Сумма" };
-            var rows = data.Select(d => new List<string> { d.Type, d.Count.ToString(), d.Sum.ToString("N2") }).ToList();
-            await DoExport(headers, rows, "transactions-by-type");
+            var headers = new List<string> { "Тип операции", "Количество", "Сумма, руб." };
+            var rows = data.Select(d => new List<string>
+            {
+                d.Type, d.Count.ToString(), d.Sum.ToString("N2")
+            }).ToList();
+            await DoExportAsync(headers, rows, "transactions-by-type", "Сводка по типам транзакций");
         }
 
         private async void ExportClients_Click(object sender, RoutedEventArgs e)
         {
-            var data = _db.GetTopClients();
-            var headers = new List<string> { "Клиент", "Транзакций", "Скоринг" };
-            var rows = data.Select(d => new List<string> { d.Name, d.TxCount.ToString(), $"{(d.Score * 100):F0}%" }).ToList();
-            await DoExport(headers, rows, "top-clients");
+            if (!SessionService.CanExport) return;
+
+            var data = _db.GetTopClients(20);
+            var headers = new List<string>
+                { "ID клиента", "Клиент", "Операций", "Сумма операций, руб.", "Средний риск", "Фрод" };
+            var rows = data.Select(d => new List<string>
+            {
+                d.ClientId.ToString(), d.Name, d.TxCount.ToString(),
+                d.TotalAmount.ToString("N2"), $"{d.Score * 100:F1}%", d.FraudCount.ToString()
+            }).ToList();
+            await DoExportAsync(headers, rows, "top-clients", "Топ клиентов");
         }
 
         private async void ExportAccounts_Click(object sender, RoutedEventArgs e)
         {
+            if (!SessionService.CanExport) return;
+
             var accounts = _db.GetAccountsFull();
-            var headers = new List<string> { "ID", "Номер", "Клиент", "Баланс", "Валюта", "Тип", "Статус", "Открыт" };
+            var headers = new List<string>
+                { "ID", "Номер счёта", "Клиент", "Баланс", "Валюта", "Тип", "Статус", "Дата открытия" };
             var rows = accounts.Select(a => new List<string>
             {
                 a.AccountID.ToString(), a.AccountNumber ?? "", a.OwnerName ?? "",
                 a.Balance.ToString("N2"), a.Currency ?? "", a.AccountType ?? "",
                 a.Status ?? "", a.OpenDate.ToString("dd.MM.yyyy")
             }).ToList();
-            await DoExport(headers, rows, "accounts");
+            await DoExportAsync(headers, rows, "accounts", "Счета клиентов");
         }
 
-        private async System.Threading.Tasks.Task DoExport(List<string> headers, List<List<string>> rows, string filename)
+        private async Task DoExportAsync(List<string> headers, List<List<string>> rows,
+                                         string filename, string reportName)
         {
-            var export = new CsvExportService();
-            var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(
-                (Application.Current as App)?.MainWindow);
-            await export.ExportAsync(headers, rows, filename, windowHandle);
+            try
+            {
+                var export = new CsvExportService();
+                var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(
+                    (Application.Current as App)?.MainWindow);
+
+                var saved = await export.ExportAsync(headers, rows, filename, windowHandle, reportName);
+                if (saved)
+                {
+                    await ShowInfoAsync("Экспорт выполнен",
+                        $"Отчёт «{reportName}» сохранён в формате CSV (UTF-8).");
+                }
+            }
+            catch (Exception ex)
+            {
+                await ShowErrorAsync("Не удалось выполнить экспорт", ex.Message);
+            }
+        }
+
+        private async Task ShowInfoAsync(string title, string message)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = message,
+                CloseButtonText = "OK",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+
+        private async Task ShowErrorAsync(string title, string message)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "Закрыть",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
         }
     }
 }

@@ -1,4 +1,4 @@
-using Microsoft.UI;
+﻿using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -34,6 +34,10 @@ namespace TransactionMonitor.Views
 
         private void BuildRiskSegmentBar()
         {
+            SegmentBar.Children.Clear();
+            RiskCardsGrid.Children.Clear();
+            _segments.Clear();
+
             var data = _db.GetRiskDistribution();
             int total = data.Values.Sum();
             if (total == 0) total = 1;
@@ -111,6 +115,9 @@ namespace TransactionMonitor.Views
 
         private void BuildVerticalBars()
         {
+            VerticalBarsPanel.Children.Clear();
+            _verticalBars.Clear();
+
             var data = _db.GetTransactionsByType();
             int max = data.Count > 0 ? data.Max(d => d.Count) : 1;
             double maxHeight = 200;
@@ -184,6 +191,8 @@ namespace TransactionMonitor.Views
 
         private void BuildClientsChart()
         {
+            ClientsPanel.Children.Clear();
+
             var data = _db.GetTopClients();
             int max = data.Count > 0 ? data.Max(d => d.TxCount) : 1;
 

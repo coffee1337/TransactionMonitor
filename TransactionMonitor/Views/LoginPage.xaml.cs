@@ -14,6 +14,7 @@ namespace TransactionMonitor.Views
             {
                 LeftFadeIn.Begin();
                 RightFadeIn.Begin();
+                UsernameBox.Focus(FocusState.Programmatic);
             };
         }
 
@@ -21,7 +22,8 @@ namespace TransactionMonitor.Views
 
         private void Input_KeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Key == Windows.System.VirtualKey.Enter) DoLogin();
+            if (e.Key == Windows.System.VirtualKey.Enter)
+                DoLogin();
         }
 
         private void DoLogin()
@@ -29,17 +31,44 @@ namespace TransactionMonitor.Views
             var username = UsernameBox.Text.Trim();
             var password = PasswordBox.Password;
 
-            if (SessionService.Login(username, password))
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
             {
-                ErrorBorder.Visibility = Visibility.Collapsed;
-                Frame.Navigate(typeof(MainShellPage));
+                ShowError("Введите логин и пароль");
+                return;
             }
-            else
+
+            LoginButton.IsEnabled = false;
+            try
             {
-                ErrorBorder.Visibility = Visibility.Visible;
-                ErrorText.Text = "Неверный логин или пароль";
+                var result = SessionService.Login(username, password);
+
+                if (result.Status == LoginStatus.Success)
+                {
+                    ErrorBorder.Visibility = Visibility.Collapsed;
+                    Frame.Navigate(typeof(MainShellPage));
+                    return;
+                }
+
+                ShowError(result.Message);
                 PasswordBox.Password = "";
+
+                if (result.Status == LoginStatus.Blocked)
+                {
+                    // Для заблокированной учётной записи поле пароля блокируем,
+                    // чтобы исключить повторные попытки подбора.
+                    UsernameBox.IsEnabled = true;
+                }
             }
+            finally
+            {
+                LoginButton.IsEnabled = true;
+            }
+        }
+
+        private void ShowError(string message)
+        {
+            ErrorText.Text = message;
+            ErrorBorder.Visibility = Visibility.Visible;
         }
     }
 }

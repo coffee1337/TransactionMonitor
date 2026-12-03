@@ -1,10 +1,14 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using TransactionMonitor.Models;
 using TransactionMonitor.Services;
 
@@ -12,202 +16,330 @@ namespace TransactionMonitor.Views
 {
     public sealed partial class ClientsPage : Page
     {
-        private readonly DatabaseService _db = new DatabaseService();
-        private List<ClientViewModel> _allClients = new();
+        private readonly DatabaseService _db = new();
+        private List<Client> _all = new();
+        private bool _dialogOpen;
+
+        /// <summary>Разметка полностью разобрана (защита от событий внутри InitializeComponent).</summary>
+        private bool _uiReady;
+
+        private static readonly Regex PhoneRegex = new(@"^\+7\d{10}$", RegexOptions.Compiled);
+        private static readonly Regex SeriesRegex = new(@"^\d{4}$", RegexOptions.Compiled);
+        private static readonly Regex NumberRegex = new(@"^\d{6}$", RegexOptions.Compiled);
 
         public ClientsPage()
         {
             this.InitializeComponent();
-            LoadData();
+            _uiReady = true;
+            this.Loaded += (_, _) => LoadData();
         }
 
         private void LoadData()
         {
-            var clients = _db.GetClients();
-            _allClients = clients.Select(c => new ClientViewModel(c)).ToList();
-            ClientsList.ItemsSource = _allClients;
-            CountText.Text = $"Всего: {_allClients.Count}";
-            AddClientButton.Visibility = SessionService.CanCreate
-                ? Visibility.Visible : Visibility.Collapsed;
+            try
+            {
+                _all = _db.GetClients();
+                ApplyFilter();
+                AddClientButton.Visibility = SessionService.CanManageDictionaries
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+            catch (SqlException ex)
+            {
+                _ = ShowErrorAsync("Не удалось загрузить клиентов", ex.Message);
+            }
         }
 
-        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        private void ApplyFilter()
         {
-            var query = SearchBox.Text.ToLower();
-            var filtered = _allClients.Where(c =>
-                (c.FullName?.ToLower().Contains(query) ?? false) ||
-                (c.Phone?.ToLower().Contains(query) ?? false) ||
-                (c.Email?.ToLower().Contains(query) ?? false)
-            ).ToList();
+            if (!_uiReady)
+                return;
+
+            var query = SearchBox.Text?.Trim().ToLowerInvariant() ?? "";
+            var filtered = string.IsNullOrEmpty(query)
+                ? _all
+                : _all.Where(c =>
+                    (c.FullName?.ToLowerInvariant().Contains(query) ?? false) ||
+                    (c.Phone?.Contains(query) ?? false) ||
+                    (c.Email?.ToLowerInvariant().Contains(query) ?? false)).ToList();
+
             ClientsList.ItemsSource = filtered;
-            CountText.Text = $"Показано: {filtered.Count} из {_allClients.Count}";
         }
 
-        private bool _dialogOpen = false;
+        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
+
+        // =====================================================================
+        // ДОБАВЛЕНИЕ КЛИЕНТА
+        // =====================================================================
 
         private async void AddClient_Click(object sender, RoutedEventArgs e)
         {
-            if (_dialogOpen) return;
+            if (_dialogOpen || !SessionService.CanManageDictionaries)
+                return;
+
             _dialogOpen = true;
+            try
+            {
+                await ShowAddDialogAsync();
+            }
+            catch (SqlException ex)
+            {
+                await ShowErrorAsync("Ошибка базы данных", ex.Message);
+            }
+            finally
+            {
+                _dialogOpen = false;
+            }
+        }
 
-            var nameBox = new TextBox { PlaceholderText = "Иванов Иван Иванович", HorizontalAlignment = HorizontalAlignment.Stretch };
-            var phoneBox = new TextBox { PlaceholderText = "+79001234567", HorizontalAlignment = HorizontalAlignment.Stretch };
-            var emailBox = new TextBox { PlaceholderText = "email@example.com", HorizontalAlignment = HorizontalAlignment.Stretch };
-            var seriesBox = new TextBox { PlaceholderText = "4510", MaxLength = 4, HorizontalAlignment = HorizontalAlignment.Stretch };
-            var numberBox = new TextBox { PlaceholderText = "123456", MaxLength = 6, HorizontalAlignment = HorizontalAlignment.Stretch };
-            var birthDate = new DatePicker { HorizontalAlignment = HorizontalAlignment.Stretch };
+        private async Task ShowAddDialogAsync()
+        {
+            var nameBox = new TextBox { PlaceholderText = "Иванов Иван Иванович" };
+            var phoneBox = new TextBox { PlaceholderText = "+79001234567", Text = "+7" };
+            var emailBox = new TextBox { PlaceholderText = "client@example.ru" };
+            var seriesBox = new TextBox { PlaceholderText = "4510", MaxLength = 4 };
+            var numberBox = new TextBox { PlaceholderText = "123456", MaxLength = 6 };
 
-            var form = new StackPanel { Spacing = 10, MinWidth = 380 };
-            form.Children.Add(new TextBlock { Text = "ФИО", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            var birthPicker = new DatePicker
+            {
+                Date = new DateTimeOffset(new DateTime(1995, 1, 1)),
+                MinYear = new DateTimeOffset(new DateTime(1930, 1, 1)),
+                MaxYear = new DateTimeOffset(DateTime.Today.AddYears(-14))
+            };
+
+            var form = new StackPanel { Spacing = 10, MinWidth = 400 };
+            form.Children.Add(new TextBlock { Text = "ФИО" });
             form.Children.Add(nameBox);
-            form.Children.Add(new TextBlock { Text = "Телефон", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            form.Children.Add(new TextBlock { Text = "Телефон (+7XXXXXXXXXX)" });
             form.Children.Add(phoneBox);
-            form.Children.Add(new TextBlock { Text = "Email", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            form.Children.Add(new TextBlock { Text = "Email (необязательно)" });
             form.Children.Add(emailBox);
-
-            var passportPanel = new Grid { ColumnSpacing = 12 };
-            passportPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            passportPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(seriesBox, 0);
-            Grid.SetColumn(numberBox, 1);
-            passportPanel.Children.Add(seriesBox);
-            passportPanel.Children.Add(numberBox);
-
-            form.Children.Add(new TextBlock { Text = "Паспорт (серия / номер)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            form.Children.Add(passportPanel);
-            form.Children.Add(new TextBlock { Text = "Дата рождения", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            form.Children.Add(birthDate);
+            form.Children.Add(new TextBlock { Text = "Серия паспорта (4 цифры)" });
+            form.Children.Add(seriesBox);
+            form.Children.Add(new TextBlock { Text = "Номер паспорта (6 цифр)" });
+            form.Children.Add(numberBox);
+            form.Children.Add(new TextBlock { Text = "Дата рождения" });
+            form.Children.Add(birthPicker);
 
             var dialog = new ContentDialog
             {
                 Title = "Новый клиент",
-                Content = form,
+                Content = new ScrollViewer { Content = form, MaxHeight = 560 },
                 PrimaryButtonText = "Создать",
                 CloseButtonText = "Отмена",
+                DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = this.XamlRoot
             };
 
-            var result = await dialog.ShowAsync();
-            if (result == ContentDialogResult.Primary)
-            {
-                var name = nameBox.Text.Trim();
-                var phone = phoneBox.Text.Trim();
-                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(phone))
-                {
-                    _dialogOpen = false;
-                    return;
-                }
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                return;
 
-                _db.CreateClient(
-                    name, phone, emailBox.Text.Trim(),
-                    seriesBox.Text.Trim(), numberBox.Text.Trim(),
-                    birthDate.Date.DateTime
-                );
-                LoadData();
+            var fullName = nameBox.Text.Trim();
+            var phone = phoneBox.Text.Trim();
+            var email = emailBox.Text.Trim();
+            var series = seriesBox.Text.Trim();
+            var number = numberBox.Text.Trim();
+            var birthDate = birthPicker.Date.DateTime;
+
+            if (string.IsNullOrWhiteSpace(fullName) || fullName.Length < 5)
+            {
+                await ShowErrorAsync("Проверьте данные", "Укажите корректное ФИО клиента.");
+                return;
             }
-            _dialogOpen = false;
+
+            if (!PhoneRegex.IsMatch(phone))
+            {
+                await ShowErrorAsync("Проверьте данные",
+                    "Телефон должен быть в формате +7XXXXXXXXXX (11 цифр, начиная с +7).");
+                return;
+            }
+
+            if (!SeriesRegex.IsMatch(series))
+            {
+                await ShowErrorAsync("Проверьте данные", "Серия паспорта должна состоять из 4 цифр.");
+                return;
+            }
+
+            if (!NumberRegex.IsMatch(number))
+            {
+                await ShowErrorAsync("Проверьте данные", "Номер паспорта должен состоять из 6 цифр.");
+                return;
+            }
+
+            if (birthDate >= DateTime.Today.AddYears(-14))
+            {
+                await ShowErrorAsync("Проверьте данные",
+                    "Клиент должен быть старше 14 лет.");
+                return;
+            }
+
+            var clientId = _db.CreateClient(
+                fullName, phone,
+                string.IsNullOrWhiteSpace(email) ? null : email,
+                series, number, birthDate);
+
+            try
+            {
+                _db.LogAudit(SessionService.UserId, SessionService.Username,
+                    "CLIENT_CREATED", "Clients", clientId,
+                    $"Создан клиент «{fullName}»");
+            }
+            catch
+            {
+                // журналирование не критично
+            }
+
+            LoadData();
         }
+
+        // =====================================================================
+        // КАРТОЧКА КЛИЕНТА
+        // =====================================================================
 
         private async void ClientsList_ItemClick(object sender, ItemClickEventArgs e)
         {
-            if (_dialogOpen) return;
-            if (e.ClickedItem is not ClientViewModel client) return;
+            if (_dialogOpen || e.ClickedItem is not Client client)
+                return;
+
             _dialogOpen = true;
-
-            var (accounts, transactions) = _db.GetClientDetails(client.ClientID);
-
-            var accountsText = accounts.Count == 0 ? "Нет счетов" :
-                string.Join("\n", accounts.Select(a =>
-                    $"  {a.AccountNumber}  |  {a.BalanceFormatted}  |  {a.Status}  |  {a.AccountType}"));
-
-            var txText = transactions.Count == 0 ? "Нет транзакций" :
-                string.Join("\n", transactions.Select(t =>
-                    $"  #{t.TransactionID}  |  {t.Amount:N2} RUB  |  {t.TransactionType}  |  {t.RiskLevel ?? "-"}"));
-
-            var content = new StackPanel { Spacing = 16, MinWidth = 420 };
-            content.Children.Add(MakeInfoRow("ФИО", client.FullName ?? ""));
-            content.Children.Add(MakeInfoRow("Телефон", client.Phone ?? ""));
-            content.Children.Add(MakeInfoRow("Email", client.Email ?? "—"));
-            content.Children.Add(MakeInfoRow("Скоринг", client.RiskScoreFormatted));
-            content.Children.Add(MakeInfoRow("Статус", client.StatusText));
-            content.Children.Add(MakeSection("Счета", accountsText));
-            content.Children.Add(MakeSection("Последние транзакции", txText));
-
-            var scrollViewer = new ScrollViewer
+            try
             {
-                Content = content,
-                MaxHeight = 500
-            };
+                var summary = _db.GetClient(client.ClientID);
+                if (summary == null)
+                    return;
 
+                var (accounts, transactions) = _db.GetClientDetails(client.ClientID);
+
+                var panel = new StackPanel { Spacing = 10, MinWidth = 460 };
+                panel.Children.Add(MakeRow("Клиент", $"#{summary.ClientID} — {summary.FullName}"));
+                panel.Children.Add(MakeRow("Телефон", summary.Phone ?? "—"));
+                panel.Children.Add(MakeRow("Email", summary.Email ?? "—"));
+                panel.Children.Add(MakeRow("Дата регистрации", summary.RegistrationFormatted));
+                panel.Children.Add(MakeRow("Статус", summary.StatusDisplay));
+                panel.Children.Add(MakeRow("Скоринг клиента", summary.ScoringFormatted));
+                panel.Children.Add(MakeRow("Счетов", summary.AccountsCount.ToString()));
+                panel.Children.Add(MakeRow("Суммарный баланс", $"{summary.TotalBalance:N2} ₽"));
+                panel.Children.Add(MakeRow("Операций", $"{summary.TransactionsCount} на сумму {summary.TotalTransactionsAmount:N2} ₽"));
+                panel.Children.Add(MakeRow("Средний риск", $"{summary.AvgRiskScore * 100:F1}%"));
+                panel.Children.Add(MakeRow("Мошеннических операций", summary.FraudCount.ToString()));
+                panel.Children.Add(MakeRow("Непроверенных High/Critical", summary.UnreviewedHighRiskCount.ToString()));
+
+                if (accounts.Count > 0)
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = "Счета",
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Margin = new Thickness(0, 8, 0, 0)
+                    });
+
+                    foreach (var account in accounts)
+                    {
+                        panel.Children.Add(new TextBlock
+                        {
+                            Text = $"• {account.AccountNumber} — {account.AccountType}, " +
+                                   $"{account.Balance:N2} {account.Currency}, {account.Status}",
+                            FontSize = 13
+                        });
+                    }
+                }
+
+                if (transactions.Count > 0)
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = "Последние операции",
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Margin = new Thickness(0, 8, 0, 0)
+                    });
+
+                    foreach (var transaction in transactions)
+                    {
+                        panel.Children.Add(new TextBlock
+                        {
+                            Text = $"• #{transaction.TransactionID} от {transaction.DateFormatted}: " +
+                                   $"{transaction.TransactionType} {transaction.Amount:N2} ₽ " +
+                                   $"({transaction.Status}, риск {transaction.RiskLevel})",
+                            FontSize = 13,
+                            TextWrapping = TextWrapping.Wrap
+                        });
+                    }
+                }
+
+                var dialog = new ContentDialog
+                {
+                    Title = "Карточка клиента",
+                    Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
+                    CloseButtonText = "Закрыть",
+                    XamlRoot = this.XamlRoot
+                };
+
+                if (SessionService.CanManageDictionaries)
+                {
+                    dialog.PrimaryButtonText = summary.IsBlocked ? "Разблокировать" : "Заблокировать";
+                }
+
+                var result = await dialog.ShowAsync();
+
+                if (result == ContentDialogResult.Primary && SessionService.CanManageDictionaries)
+                {
+                    var newState = !summary.IsBlocked;
+                    _db.SetClientBlocked(summary.ClientID, newState);
+
+                    try
+                    {
+                        _db.LogAudit(SessionService.UserId, SessionService.Username,
+                            newState ? "CLIENT_BLOCKED" : "CLIENT_UNBLOCKED",
+                            "Clients", summary.ClientID,
+                            $"Клиент «{summary.FullName}» " +
+                            (newState ? "заблокирован" : "разблокирован") + " вручную");
+                    }
+                    catch
+                    {
+                        // журналирование не критично
+                    }
+
+                    LoadData();
+                }
+            }
+            catch (SqlException ex)
+            {
+                await ShowErrorAsync("Ошибка базы данных", ex.Message);
+            }
+            finally
+            {
+                _dialogOpen = false;
+            }
+        }
+
+        private static StackPanel MakeRow(string label, string value)
+        {
+            var panel = new StackPanel { Spacing = 2 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 12,
+                Foreground = (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            });
+            panel.Children.Add(new TextBlock
+            {
+                Text = value,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            return panel;
+        }
+
+        private async Task ShowErrorAsync(string title, string message)
+        {
             var dialog = new ContentDialog
             {
-                Title = $"Клиент #{client.ClientID}",
-                Content = scrollViewer,
+                Title = title,
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
                 CloseButtonText = "Закрыть",
                 XamlRoot = this.XamlRoot
             };
             await dialog.ShowAsync();
-            _dialogOpen = false;
-        }
-
-        private StackPanel MakeInfoRow(string label, string value)
-        {
-            var p = new StackPanel { Spacing = 2 };
-            p.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
-            p.Children.Add(new TextBlock { Text = value, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            return p;
-        }
-
-        private StackPanel MakeSection(string title, string body)
-        {
-            var p = new StackPanel { Spacing = 4 };
-            p.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            p.Children.Add(new TextBlock { Text = body, FontSize = 12, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, Foreground = (SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
-            return p;
-        }
-    }
-
-    public class ClientViewModel
-    {
-        public int ClientID { get; set; }
-        public string? FullName { get; set; }
-        public string? Phone { get; set; }
-        public string? Email { get; set; }
-        public double ScoringScore { get; set; }
-        public bool IsBlocked { get; set; }
-
-        public string IdText => $"#{ClientID}";
-        public string RiskScoreFormatted => $"{(ScoringScore * 100):F0}%";
-        public string StatusText => IsBlocked ? "Заблокирован" : "Активен";
-
-        public SolidColorBrush ScoreBg => ScoringScore > 0.7
-            ? new SolidColorBrush(ColorHelper.FromArgb(30, 244, 67, 54))
-            : ScoringScore > 0.4
-                ? new SolidColorBrush(ColorHelper.FromArgb(30, 255, 193, 7))
-                : new SolidColorBrush(ColorHelper.FromArgb(30, 76, 175, 80));
-
-        public SolidColorBrush ScoreFg => ScoringScore > 0.7
-            ? new SolidColorBrush(ColorHelper.FromArgb(255, 244, 67, 54))
-            : ScoringScore > 0.4
-                ? new SolidColorBrush(ColorHelper.FromArgb(255, 255, 193, 7))
-                : new SolidColorBrush(ColorHelper.FromArgb(255, 76, 175, 80));
-
-        public SolidColorBrush StatusBg => IsBlocked
-            ? new SolidColorBrush(ColorHelper.FromArgb(30, 244, 67, 54))
-            : new SolidColorBrush(ColorHelper.FromArgb(30, 76, 175, 80));
-
-        public SolidColorBrush StatusFg => IsBlocked
-            ? new SolidColorBrush(ColorHelper.FromArgb(255, 244, 67, 54))
-            : new SolidColorBrush(ColorHelper.FromArgb(255, 76, 175, 80));
-
-        public ClientViewModel(Client c)
-        {
-            ClientID = c.ClientID;
-            FullName = c.FullName;
-            Phone = c.Phone;
-            Email = c.Email;
-            ScoringScore = c.ScoringScore;
-            IsBlocked = c.IsBlocked;
         }
     }
 }

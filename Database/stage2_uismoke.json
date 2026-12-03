@@ -1,0 +1,88 @@
+﻿{
+  "GeneratedAt": "2026-12-02 22:29:13",
+  "Total": 13,
+  "Passed": 13,
+  "Failed": 0,
+  "CrashLogBytesBefore": 0,
+  "CrashLogBytesAfter": 0,
+  "Results": [
+    {
+      "Screen": "Вход (LoginPage)",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "01_login.png"
+    },
+    {
+      "Screen": "Оболочка (MainShellPage)",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "02_shell.png"
+    },
+    {
+      "Screen": "Дашборд",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "03_dashboard.png"
+    },
+    {
+      "Screen": "Клиенты",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "04_clients.png"
+    },
+    {
+      "Screen": "Счета",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "05_accounts.png"
+    },
+    {
+      "Screen": "Транзакции",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "06_transactions.png"
+    },
+    {
+      "Screen": "Контрагенты",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "07_counterparties.png"
+    },
+    {
+      "Screen": "Оценки риска",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "08_riskscores.png"
+    },
+    {
+      "Screen": "Метки риска",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "09_risklabels.png"
+    },
+    {
+      "Screen": "ML-калькулятор и модели",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "10_ml_calculator.png"
+    },
+    {
+      "Screen": "Графики",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "11_charts.png"
+    },
+    {
+      "Screen": "Отчёты",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "12_reports.png"
+    },
+    {
+      "Screen": "Администрирование",
+      "Passed": true,
+      "Error": "",
+      "Screenshot": "13_admin.png"
+    }
+  ]
+}

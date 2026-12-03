@@ -1,0 +1,176 @@
+<Page
+    x:Class="TransactionMonitor.Views.AdminPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <ScrollViewer Padding="32">
+        <StackPanel Spacing="24">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="Администрирование" FontSize="32" FontWeight="Bold"/>
+                <TextBlock Text="Пользователи системы и журнал аудита"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+
+            <!-- Пользователи -->
+            <Border Style="{StaticResource SectionCardStyle}">
+                <StackPanel Spacing="16">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="Пользователи" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBlock Text="dbo.Users — роли и доступ к системе"
+                                       FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Создать пользователя"
+                                Click="CreateUser_Click"
+                                Style="{StaticResource AccentButtonStyle}"/>
+                    </Grid>
+
+                    <Grid Style="{StaticResource TableHeaderStyle}" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="ID" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="1" Text="Логин" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="2" Text="ФИО" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="3" Text="Роль" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="4" Text="Статус" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="5" Text="Email" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="6" Text="Действие" Style="{StaticResource TableHeaderTextStyle}"/>
+                    </Grid>
+
+                    <ListView x:Name="UsersList" SelectionMode="None"
+                              IsItemClickEnabled="True" ItemClick="UsersList_ItemClick">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Padding="12,10" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="60"/>
+                                        <ColumnDefinition Width="140"/>
+                                        <ColumnDefinition Width="2*"/>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="140"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" Text="{Binding IdText}" FontSize="13"
+                                               VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Username}" FontSize="13"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding FullName}" FontSize="13"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding RoleDisplayName}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <Border Grid.Column="4" Background="{Binding StatusBg}"
+                                            CornerRadius="4" Padding="6,2" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StatusText}" FontSize="11"
+                                                   Foreground="{Binding StatusFg}"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="5" Text="{Binding Email}" FontSize="12"
+                                               VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="6" Text="Открыть карточку →" FontSize="12"
+                                               VerticalAlignment="Center"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+
+            <!-- Журнал аудита -->
+            <Border Style="{StaticResource SectionCardStyle}">
+                <StackPanel Spacing="16">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Журнал аудита" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="dbo.AuditLog — последние события системы"
+                                   FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="AuditSearchBox" Grid.Column="0"
+                                 PlaceholderText="Поиск по пользователю, действию, деталям..."
+                                 TextChanged="AuditFilter_Changed"/>
+                        <ComboBox x:Name="AuditActionFilter" Grid.Column="1"
+                                  PlaceholderText="Тип события"
+                                  SelectionChanged="AuditFilter_Changed"
+                                  HorizontalAlignment="Stretch"/>
+                        <TextBlock x:Name="AuditCountText" Grid.Column="2"
+                                   VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+
+                    <Grid Style="{StaticResource TableHeaderStyle}" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="200"/>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Дата и время" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="1" Text="Пользователь" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="2" Text="Событие" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="3" Text="Объект" Style="{StaticResource TableHeaderTextStyle}"/>
+                        <TextBlock Grid.Column="4" Text="Детали" Style="{StaticResource TableHeaderTextStyle}"/>
+                    </Grid>
+
+                    <ListView x:Name="AuditList" SelectionMode="None" MaxHeight="480">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Padding="12,8" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="200"/>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="2*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" Text="{Binding CreatedAtFormatted}"
+                                               FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Username}"
+                                               FontSize="12" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding ActionType}"
+                                               FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding EntityDisplay}"
+                                               FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding Details}"
+                                               FontSize="12" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

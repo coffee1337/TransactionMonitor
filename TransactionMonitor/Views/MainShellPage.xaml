@@ -63,6 +63,13 @@
                     <FontIcon Glyph="&#xE9F9;"/>
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
+            <NavigationViewItemSeparator/>
+            <NavigationViewItem x:Name="AdminNavItem" Tag="admin"
+                                Content="Администрирование" Visibility="Collapsed">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE713;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
         </NavigationView.MenuItems>
 
         <NavigationView.FooterMenuItems>
@@ -98,9 +105,16 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="PageTitle" Grid.Column="0"
-                               Text="Дашборд" FontSize="18" FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12"
+                                VerticalAlignment="Center">
+                        <TextBlock x:Name="PageTitle" Text="Дашборд" FontSize="18"
+                                   FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock x:Name="ModelVersionText" FontSize="11"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </Border>
+                    </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12"
                                 VerticalAlignment="Center">
                         <Border x:Name="RoleBadge" CornerRadius="4" Padding="10,4">

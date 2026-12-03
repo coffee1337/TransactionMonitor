@@ -154,7 +154,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Button Content="Войти в систему" Click="Login_Click"
+                    <Button x:Name="LoginButton" Content="Войти в систему" Click="Login_Click"
                             HorizontalAlignment="Stretch"
                             Style="{StaticResource AccentButtonStyle}"
                             Height="44" FontSize="14"/>

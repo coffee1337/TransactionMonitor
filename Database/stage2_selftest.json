@@ -1,0 +1,190 @@
+﻿{
+  "GeneratedAt": "2026-12-02 22:23:19",
+  "Total": 29,
+  "Passed": 29,
+  "Failed": 0,
+  "ActiveModel": "FastTree_MLNet_v1.0",
+  "ActiveAlgorithm": "Градиентный бустинг FastTree (ML.NET)",
+  "Models": [
+    {
+      "ModelVersion": "FastTree_MLNet_v1.0",
+      "AlgorithmName": "Градиентный бустинг FastTree (ML.NET)",
+      "TrainingSamplesCount": 450,
+      "Accuracy": 0.9594,
+      "Precision": 0.8732,
+      "Recall": 0.7982,
+      "F1": 0.8301,
+      "RocAuc": 0.9628,
+      "IsActive": true
+    },
+    {
+      "ModelVersion": "LogReg_MLNet_v1.0",
+      "AlgorithmName": "Логистическая регрессия (ML.NET)",
+      "TrainingSamplesCount": 450,
+      "Accuracy": 0.957,
+      "Precision": 0.7816,
+      "Recall": 0.9014,
+      "F1": 0.8296,
+      "RocAuc": 0.9563,
+      "IsActive": false
+    },
+    {
+      "ModelVersion": "RuleEngine_v2.0",
+      "AlgorithmName": "Эвристический движок правил (Rule Engine)",
+      "TrainingSamplesCount": 180,
+      "Accuracy": 0.91,
+      "Precision": 0.742,
+      "Recall": 0.681,
+      "F1": 0.7102,
+      "RocAuc": 0.826,
+      "IsActive": false
+    }
+  ],
+  "Results": [
+    {
+      "Test": "Вход admin/admin123",
+      "Passed": true,
+      "Detail": "Success"
+    },
+    {
+      "Test": "Права администратора: полный доступ",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Неверный пароль отклонён",
+      "Passed": true,
+      "Detail": "InvalidCredentials"
+    },
+    {
+      "Test": "Заблокированная учётная запись отклонена",
+      "Passed": true,
+      "Detail": "Blocked"
+    },
+    {
+      "Test": "Несуществующий пользователь отклонён",
+      "Passed": true,
+      "Detail": "InvalidCredentials"
+    },
+    {
+      "Test": "Вход operator/operator123",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Оператор может регистрировать транзакции",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Оператор не может администрировать",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Оператор не может экспортировать отчёты",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Оператор не может проверять риски",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Оператор не может управлять справочниками",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Вход analyst/analyst123",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Аналитик может проверять риски",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Аналитик может экспортировать отчёты",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Аналитик не может администрировать",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Журнал содержит USER_LOGIN_FAILED",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Журнал содержит USER_LOGIN_BLOCKED",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "ML-скор в диапазоне [0;1]",
+      "Passed": true,
+      "Detail": "0,3660 / 0,7500"
+    },
+    {
+      "Test": "Низкорисковая операция оценена ниже высокорисковой",
+      "Passed": true,
+      "Detail": "0,3660 < 0,7500"
+    },
+    {
+      "Test": "Уровень риска соответствует порогам БД",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Модель объясняет решение (факторы риска)",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Модель формирует метки риска",
+      "Passed": true,
+      "Detail": "NIGHT_ACTIVITY,BLACKLIST_CP,FOREIGN_CP,CRYPTO_EXCHANGE,LARGE_AMOUNT,NEW_DEVICE,HIGH_FREQUENCY,AMOUNT_ANOMALY,ROUND_AMOUNT,BLOCKED_CLIENT"
+    },
+    {
+      "Test": "Активная модель — FastTree_MLNet_v1.0",
+      "Passed": true,
+      "Detail": "FastTree_MLNet_v1.0"
+    },
+    {
+      "Test": "В реестре три модели",
+      "Passed": true,
+      "Detail": "3"
+    },
+    {
+      "Test": "Ровно одна активная модель",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Метрики моделей заполнены",
+      "Passed": true,
+      "Detail": ""
+    },
+    {
+      "Test": "Количество транзакций — 450",
+      "Passed": true,
+      "Detail": "450"
+    },
+    {
+      "Test": "Количество оценок риска — 450",
+      "Passed": true,
+      "Detail": "450"
+    },
+    {
+      "Test": "Непроверенных High/Critical — 8",
+      "Passed": true,
+      "Detail": "8"
+    }
+  ]
+}

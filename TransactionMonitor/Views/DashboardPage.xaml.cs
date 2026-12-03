@@ -1,10 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Data.SqlClient;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using TransactionMonitor.Models;
 using TransactionMonitor.Services;
 
@@ -12,7 +13,7 @@ namespace TransactionMonitor.Views
 {
     public sealed partial class DashboardPage : Page
     {
-        private readonly DatabaseService _db = new DatabaseService();
+        private readonly DatabaseService _db = new();
 
         public DashboardPage()
         {
@@ -26,41 +27,51 @@ namespace TransactionMonitor.Views
 
         private void LoadData()
         {
-            var stats = _db.GetDashboardStats();
+            try
+            {
+                var stats = _db.GetDashboardStats();
 
-            TotalClientsText.Text = stats.TotalClients.ToString();
-            BlockedClientsText.Text = $"заблокировано: {stats.BlockedClients}";
+                TotalClientsText.Text = stats.TotalClients.ToString();
+                BlockedClientsText.Text = $"заблокировано: {stats.BlockedClients}";
 
-            TotalTransactionsText.Text = stats.TotalTransactions.ToString();
-            TotalAmountText.Text = $"сумма: {stats.TotalAmount:N0} RUB";
+                TotalTransactionsText.Text = stats.TotalTransactions.ToString();
+                TotalAmountText.Text = $"сумма: {stats.CompletedAmount:N0} ₽";
 
-            FraudCountText.Text = stats.FraudCount.ToString();
-            UnreviewedText.Text = $"непроверенных: {stats.UnreviewedHighRisk}";
+                FraudCountText.Text = stats.FraudCount.ToString();
+                UnreviewedText.Text = $"непроверенных: {stats.UnreviewedHighRisk}";
 
-            var avgPct = stats.AvgRiskScore * 100;
-            AvgRiskText.Text = $"{avgPct:F1}%";
-            AvgRiskBar.Value = avgPct;
-            AvgRiskText.Foreground = new SolidColorBrush(
-                avgPct < 25 ? ColorHelper.FromArgb(255, 76, 175, 80) :
-                avgPct < 50 ? ColorHelper.FromArgb(255, 255, 193, 7) :
-                avgPct < 75 ? ColorHelper.FromArgb(255, 255, 152, 0) :
-                ColorHelper.FromArgb(255, 244, 67, 54));
+                var avgPct = stats.AvgRiskScore * 100;
+                AvgRiskText.Text = $"{avgPct:F1}%";
+                AvgRiskBar.Value = avgPct;
+                AvgRiskText.Foreground = new SolidColorBrush(
+                    avgPct < 25 ? ColorHelper.FromArgb(255, 76, 175, 80) :
+                    avgPct < 50 ? ColorHelper.FromArgb(255, 255, 193, 7) :
+                    avgPct < 75 ? ColorHelper.FromArgb(255, 255, 152, 0) :
+                                  ColorHelper.FromArgb(255, 244, 67, 54));
 
-            TotalAccountsText.Text = stats.TotalAccounts.ToString();
-            ActiveAccountsText.Text = $"активных: {stats.ActiveAccounts}";
-            FrozenAccountsText.Text = $"замороженных: {stats.FrozenAccounts}";
+                TotalAccountsText.Text = stats.TotalAccounts.ToString();
+                ActiveAccountsText.Text = $"активных: {stats.ActiveAccounts}";
+                FrozenAccountsText.Text = $"замороженных: {stats.FrozenAccounts}";
 
-            TotalCounterpartiesText.Text = stats.TotalCounterparties.ToString();
-            BlacklistedText.Text = $"в чёрном списке: {stats.BlacklistedCounterparties}";
+                TotalCounterpartiesText.Text = stats.TotalCounterparties.ToString();
+                BlacklistedText.Text = $"в чёрном списке: {stats.BlacklistedCounterparties}";
 
-            BuildRiskBars();
-            LoadRecentTransactions();
+                BuildRiskBars();
+                LoadRecentTransactions();
+            }
+            catch (SqlException ex)
+            {
+                ShowError("Не удалось загрузить показатели дашборда", ex.Message);
+            }
         }
 
         private void BuildRiskBars()
         {
+            // Обязательная очистка перед перестроением, чтобы не дублировать строки
+            RiskBarsPanel.Children.Clear();
+
             var data = _db.GetRiskDistribution();
-            int total = data.Values.Sum();
+            var total = data.Values.Sum();
             if (total == 0) total = 1;
 
             var colors = new Dictionary<string, Windows.UI.Color>
@@ -79,24 +90,25 @@ namespace TransactionMonitor.Views
 
             foreach (var kv in data)
             {
-                double pct = (double)kv.Value / total;
-                var color = colors.ContainsKey(kv.Key) ? colors[kv.Key] : ColorHelper.FromArgb(255, 128, 128, 128);
+                var pct = (double)kv.Value / total;
+                var color = colors.TryGetValue(kv.Key, out var c)
+                    ? c : ColorHelper.FromArgb(255, 128, 128, 128);
 
-                var row = new Grid { Height = 36 };
+                var row = new Grid { Height = 36, ColumnSpacing = 12 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
 
                 var label = new TextBlock
                 {
-                    Text = labels.ContainsKey(kv.Key) ? labels[kv.Key] : kv.Key,
+                    Text = labels.TryGetValue(kv.Key, out var l) ? l : kv.Key,
                     VerticalAlignment = VerticalAlignment.Center,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     FontSize = 13
                 };
                 Grid.SetColumn(label, 0);
 
-                var barBg = new Border
+                var barBackground = new Border
                 {
                     Background = new SolidColorBrush(ColorHelper.FromArgb(20, 128, 128, 128)),
                     CornerRadius = new CornerRadius(4),
@@ -114,15 +126,15 @@ namespace TransactionMonitor.Views
                 };
 
                 var barGrid = new Grid { VerticalAlignment = VerticalAlignment.Center };
-                barGrid.Children.Add(barBg);
+                barGrid.Children.Add(barBackground);
                 barGrid.Children.Add(barFill);
                 Grid.SetColumn(barGrid, 1);
 
                 var capturedPct = pct;
-                barGrid.SizeChanged += (s, e) =>
+                barGrid.SizeChanged += (_, e) =>
                 {
-                    var w = e.NewSize.Width;
-                    if (w > 0) barFill.Width = w * Math.Min(capturedPct, 1.0);
+                    if (e.NewSize.Width > 0)
+                        barFill.Width = e.NewSize.Width * Math.Min(capturedPct, 1.0);
                 };
 
                 var valueText = new TextBlock
@@ -144,9 +156,23 @@ namespace TransactionMonitor.Views
 
         private void LoadRecentTransactions()
         {
-            var transactions = _db.GetTransactions().Take(10)
-                .Select(t => new DashboardTransactionVM(t)).ToList();
+            var transactions = _db.GetTransactions()
+                .Take(10)
+                .Select(t => new DashboardTransactionVM(t))
+                .ToList();
             RecentTransactionsList.ItemsSource = transactions;
+        }
+
+        private async void ShowError(string title, string message)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = message,
+                CloseButtonText = "Закрыть",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
         }
     }
 
@@ -159,7 +185,7 @@ namespace TransactionMonitor.Views
         public string? RiskLevel { get; set; }
 
         public string IdText => $"#{TransactionID}";
-        public string AmountFormatted => Amount.ToString("N2") + " RUB";
+        public string AmountFormatted => Amount.ToString("N2") + " ₽";
 
         public SolidColorBrush RiskBackground => RiskLevel switch
         {

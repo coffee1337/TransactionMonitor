@@ -1,0 +1,228 @@
+﻿{
+  "GeneratedAt": "2026-12-02 22:57:07",
+  "Machine": "COFFEE1337",
+  "OsVersion": "Microsoft Windows NT 10.0.26300.0",
+  "DotNetVersion": "8.0.34",
+  "ProcessorCount": 12,
+  "Database": {
+    "Server": ".\\SQLEXPRESS",
+    "Name": "TransactionMonitoring",
+    "Clients": 35,
+    "Accounts": 55,
+    "Counterparties": 25,
+    "Transactions": 450,
+    "ScoredTransactions": 450,
+    "FraudCount": 54,
+    "AuditEvents": 143
+  },
+  "ActiveModel": {
+    "Version": "FastTree_MLNet_v1.0",
+    "Algorithm": "Градиентный бустинг FastTree (ML.NET)"
+  },
+  "Models": [
+    {
+      "ModelVersion": "FastTree_MLNet_v1.0",
+      "AlgorithmName": "Градиентный бустинг FastTree (ML.NET)",
+      "TrainedAt": "2026-12-02T19:50:10.707",
+      "TrainingSamplesCount": 450,
+      "Accuracy": 0.959379,
+      "Precision": 0.873247,
+      "Recall": 0.798247,
+      "F1": 0.830053,
+      "RocAuc": 0.962771,
+      "ModelFilePath": "C:\\TransactionMonitor\\TransactionMonitor\\bin\\x64\\Release\\net8.0-windows10.0.19041.0\\ML\\FastTree_v1.0.zip",
+      "IsActive": true
+    },
+    {
+      "ModelVersion": "LogReg_MLNet_v1.0",
+      "AlgorithmName": "Логистическая регрессия (ML.NET)",
+      "TrainedAt": "2026-12-02T19:50:10.907",
+      "TrainingSamplesCount": 450,
+      "Accuracy": 0.957035,
+      "Precision": 0.781585,
+      "Recall": 0.901429,
+      "F1": 0.829612,
+      "RocAuc": 0.956264,
+      "ModelFilePath": "C:\\TransactionMonitor\\TransactionMonitor\\bin\\x64\\Release\\net8.0-windows10.0.19041.0\\ML\\LogReg_v1.0.zip",
+      "IsActive": false
+    },
+    {
+      "ModelVersion": "RuleEngine_v2.0",
+      "AlgorithmName": "Эвристический движок правил (Rule Engine)",
+      "TrainedAt": "2025-05-20T12:00:00",
+      "TrainingSamplesCount": 180,
+      "Accuracy": 0.91,
+      "Precision": 0.742,
+      "Recall": 0.681,
+      "F1": 0.7102,
+      "RocAuc": 0.826,
+      "ModelFilePath": null,
+      "IsActive": false
+    }
+  ],
+  "Benchmarks": [
+    {
+      "Function": "Аутентификация пользователя",
+      "Description": "Проверка логина/пароля по dbo.Users: SHA-256 + обращение к БД",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        0.2295,
+        0.1815,
+        0.1401,
+        0.1313,
+        0.1236,
+        0.1352,
+        0.1233,
+        0.1171,
+        0.1151,
+        0.1151
+      ],
+      "MeanMs": 0.1412,
+      "MedianMs": 0.1313,
+      "MinMs": 0.1151,
+      "MaxMs": 0.2295,
+      "StdDevMs": 0.0348
+    },
+    {
+      "Function": "Загрузка показателей дашборда",
+      "Description": "dbo.vw_DashboardMetrics + распределение по уровням риска",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        1.0422,
+        0.8649,
+        0.7091,
+        1.2417,
+        0.9167,
+        1.0263,
+        0.7263,
+        0.6881,
+        0.6796,
+        0.6727
+      ],
+      "MeanMs": 0.8568,
+      "MedianMs": 0.8649,
+      "MinMs": 0.6727,
+      "MaxMs": 1.2417,
+      "StdDevMs": 0.1864
+    },
+    {
+      "Function": "Выборка списка транзакций",
+      "Description": "dbo.vw_TransactionFullDetails, 450 записей + фильтрация в памяти",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        11.081,
+        9.3771,
+        9.5214,
+        10.129,
+        9.3552,
+        13.9064,
+        9.8676,
+        9.6524,
+        9.6447,
+        12.6082
+      ],
+      "MeanMs": 10.5143,
+      "MedianMs": 9.8676,
+      "MinMs": 9.3552,
+      "MaxMs": 13.9064,
+      "StdDevMs": 1.4799
+    },
+    {
+      "Function": "ML-скоринг одной транзакции",
+      "Description": "ML.NET PredictionEngine: 16 признаков -> вероятность + уровень риска",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        0.0337,
+        0.0308,
+        0.0294,
+        0.029,
+        0.029,
+        0.0292,
+        0.029,
+        0.0323,
+        0.032,
+        0.0326
+      ],
+      "MeanMs": 0.0307,
+      "MedianMs": 0.0308,
+      "MinMs": 0.029,
+      "MaxMs": 0.0337,
+      "StdDevMs": 0.0017
+    },
+    {
+      "Function": "Регистрация транзакции со скорингом",
+      "Description": "sp_ProcessTransaction + ML-скоринг + RiskScores + TransactionLabels",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        2.4209,
+        2.6568,
+        2.644,
+        2.8632,
+        2.5201,
+        2.4345,
+        2.2091,
+        2.2503,
+        2.7999,
+        3.0308
+      ],
+      "MeanMs": 2.583,
+      "MedianMs": 2.644,
+      "MinMs": 2.2091,
+      "MaxMs": 3.0308,
+      "StdDevMs": 0.2526
+    },
+    {
+      "Function": "Пересканирование всех транзакций",
+      "Description": "Расчёт признаков на историческую дату + ML-скоринг + пакетное обновление 450 записей",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        95.988,
+        95.6749,
+        69.5435,
+        99.7564,
+        79.6727,
+        74.6477,
+        93.121,
+        68.6152,
+        69.4519,
+        67.155
+      ],
+      "MeanMs": 81.3626,
+      "MedianMs": 79.6727,
+      "MinMs": 67.155,
+      "MaxMs": 99.7564,
+      "StdDevMs": 12.6063
+    },
+    {
+      "Function": "Обучение модели FastTree",
+      "Description": "ML.NET: 5-fold кросс-валидация + обучение на полной выборке + сохранение .zip",
+      "Iterations": 10,
+      "MeasurementsMs": [
+        545.0263,
+        501.6106,
+        500.0955,
+        499.1055,
+        490.9708,
+        512.9033,
+        508.7892,
+        509.4616,
+        532.7508,
+        530.1009
+      ],
+      "MeanMs": 513.0814,
+      "MedianMs": 509.4616,
+      "MinMs": 490.9708,
+      "MaxMs": 545.0263,
+      "StdDevMs": 16.4712
+    }
+  ],
+  "CodeStats": {
+    "CSharpFiles": 35,
+    "CSharpLines": 9014,
+    "XamlFiles": 15,
+    "XamlLines": 2210,
+    "TotalAppLines": 11224,
+    "SqlFiles": 2,
+    "SqlLines": 2591
+  }
+}

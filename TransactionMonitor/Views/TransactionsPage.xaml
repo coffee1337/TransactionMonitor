@@ -18,7 +18,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Spacing="4">
                 <TextBlock Text="Транзакции" FontSize="32" FontWeight="Bold"/>
-                <TextBlock Text="Мониторинг и управление транзакциями"
+                <TextBlock Text="Мониторинг и регистрация денежных операций"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
             <Button Grid.Column="1" x:Name="AddTransactionButton" Content="Новая транзакция"
@@ -30,19 +30,20 @@
         <Grid Grid.Row="1" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="160"/>
+                <ColumnDefinition Width="170"/>
                 <ColumnDefinition Width="160"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <TextBox x:Name="SearchBox" Grid.Column="0"
-                     PlaceholderText="Поиск по клиенту, описанию..."
+                     PlaceholderText="Поиск по клиенту, контрагенту, описанию..."
                      TextChanged="SearchBox_TextChanged"/>
             <ComboBox x:Name="StatusFilter" Grid.Column="1"
                       PlaceholderText="Статус" SelectionChanged="Filter_Changed">
                 <ComboBoxItem Content="Все статусы" IsSelected="True"/>
                 <ComboBoxItem Content="Completed"/>
                 <ComboBoxItem Content="Pending"/>
+                <ComboBoxItem Content="Rejected"/>
                 <ComboBoxItem Content="Cancelled"/>
             </ComboBox>
             <ComboBox x:Name="RiskFilter" Grid.Column="2"
@@ -58,31 +59,31 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Grid>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="2" RowSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Padding="16,12"
+            <Grid Grid.Row="0" Padding="16,12" ColumnSpacing="8"
                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="55"/>
+                    <ColumnDefinition Width="60"/>
                     <ColumnDefinition Width="2*"/>
-                    <ColumnDefinition Width="1.5*"/>
-                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="1.6*"/>
+                    <ColumnDefinition Width="130"/>
+                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="110"/>
                     <ColumnDefinition Width="100"/>
-                    <ColumnDefinition Width="90"/>
-                    <ColumnDefinition Width="90"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Padding="20,0,0,0" Text="ID" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock Grid.Column="1" Padding="25,0,0,0" Text="Отправитель" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock Grid.Column="2" Padding="0,0,0,0" Text="Контрагент" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock Grid.Column="3" Text="Сумма" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock Grid.Column="4" Padding="0,0,65,0" Text="Тип" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Padding="0,0,45,0" Text="Статус" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="6" Padding="0,0,27,0" Text="Риск" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="0" Text="ID" Style="{StaticResource TableHeaderTextStyle}"/>
+                <TextBlock Grid.Column="1" Text="Отправитель" Style="{StaticResource TableHeaderTextStyle}"/>
+                <TextBlock Grid.Column="2" Text="Вторая сторона" Style="{StaticResource TableHeaderTextStyle}"/>
+                <TextBlock Grid.Column="3" Text="Сумма" Style="{StaticResource TableHeaderTextStyle}"/>
+                <TextBlock Grid.Column="4" Text="Тип" Style="{StaticResource TableHeaderTextStyle}"/>
+                <TextBlock Grid.Column="5" Text="Статус" Style="{StaticResource TableHeaderTextStyle}"/>
+                <TextBlock Grid.Column="6" Text="Риск" Style="{StaticResource TableHeaderTextStyle}"/>
             </Grid>
 
             <ListView x:Name="TransactionsList" Grid.Row="1"
@@ -93,13 +94,13 @@
                     <DataTemplate>
                         <Grid Padding="16,12" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="55"/>
+                                <ColumnDefinition Width="60"/>
                                 <ColumnDefinition Width="2*"/>
-                                <ColumnDefinition Width="1.5*"/>
-                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="1.6*"/>
+                                <ColumnDefinition Width="130"/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="110"/>
                                 <ColumnDefinition Width="100"/>
-                                <ColumnDefinition Width="90"/>
-                                <ColumnDefinition Width="90"/>
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0" Text="{Binding IdText}"
@@ -108,25 +109,25 @@
                             <TextBlock Grid.Column="1" Text="{Binding SenderName}"
                                        VerticalAlignment="Center" FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Grid.Column="2" Padding="2,0,0,0" Text="{Binding CounterpartyName}"
+                            <TextBlock Grid.Column="2" Text="{Binding CounterpartyDisplay}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock Grid.Column="3" Text="{Binding AmountFormatted}"
                                        VerticalAlignment="Center" FontWeight="SemiBold"/>
                             <TextBlock Grid.Column="4" Text="{Binding TransactionType}"
-                                       VerticalAlignment="Center" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
                                        FontSize="13"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <Border Grid.Column="5" Background="{Binding StatusBg}"
                                     CornerRadius="4" Padding="6,2"
-                                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    VerticalAlignment="Center" HorizontalAlignment="Left">
                                 <TextBlock Text="{Binding Status}" FontSize="11"
                                            Foreground="{Binding StatusFg}"/>
                             </Border>
                             <Border Grid.Column="6" Background="{Binding RiskBg}"
                                     CornerRadius="4" Padding="6,2"
-                                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    VerticalAlignment="Center" HorizontalAlignment="Left">
                                 <TextBlock Text="{Binding RiskLevel}" FontSize="11"
                                            Foreground="{Binding RiskFg}"/>
                             </Border>
